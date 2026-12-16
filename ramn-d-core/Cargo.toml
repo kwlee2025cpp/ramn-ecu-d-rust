@@ -1,0 +1,13 @@
+[package]
+name = "ramn-d-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "BSD-3-Clause"
+description = "RAMN ECU D logic (periodic TX, RX decode, lights, ISO-TP, UDS subset), hardware-free"
+
+[features]
+# Test-only UDS routines 0x31 01 F0F1..F0F6 that trigger faults. Off by default.
+fault-inject = []
+
+[dependencies]

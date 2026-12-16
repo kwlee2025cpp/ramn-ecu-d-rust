@@ -1,0 +1,31 @@
+[package]
+name = "ecu-d"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "BSD-3-Clause"
+description = "Unofficial Rust port of RAMN ECU D (normal CAN traffic and a subset of UDS)"
+
+[dependencies]
+ramn-d-core = { path = "../ramn-d-core" }
+embassy-stm32 = { version = "0.6.0", features = ["stm32l562ce", "time-driver-any", "dual-bank", "unstable-pac"] }
+embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread"] }
+embassy-time = "0.5"
+embassy-sync = "0.8"
+embedded-can = "0.4"
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7.7"
+
+[features]
+# Test image only: UDS routines 0x31 01 F0F1..F0F7 inject faults or switch
+# the fault handling.
+fault-inject = ["ramn-d-core/fault-inject"]
+# Turn OFF embassy's automatic bus-off recovery, matching RAMN's C default
+# (AUTO_RECOVER_BUSOFF off). Without it the embassy default (on) applies.
+no-auto-recover = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = true
