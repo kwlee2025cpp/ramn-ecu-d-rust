@@ -1,3 +1,4 @@
+#![allow(clippy::as_conversions, clippy::integer_division, reason = "runs on the host, not on the ECU")]
 use std::{env, fs, path::PathBuf, process::Command};
 
 /// 0xF184 build stamp in C's layout: __DATE__ ("Mmm dd yyyy") NUL ' '

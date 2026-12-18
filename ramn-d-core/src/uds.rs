@@ -293,6 +293,7 @@ impl Uds {
 }
 
 #[cfg(test)]
+#[allow(clippy::as_conversions, reason = "host-only test code")]
 mod tests {
     use super::*;
 

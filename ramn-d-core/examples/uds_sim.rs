@@ -1,6 +1,7 @@
 //! Host UDS oracle check: reads hex requests (one per line) on stdin, runs
 //! each through ramn-d-core's UDS (physical addressing, rpm 0) and prints
 //! the hex answer ("" = no answer).
+#![allow(clippy::integer_division, reason = "runs on the host, not on the ECU")]
 use ramn_d_core::EcuD;
 use ramn_d_core::uds::Ident;
 use std::io::BufRead;

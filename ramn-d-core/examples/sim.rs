@@ -2,6 +2,7 @@
 //! the bus as a candump log ("(t.tttttt) can0 ID#DATA"), including the
 //! injected peer frames. The test runner checks it like a real capture.
 //! Usage: cargo run --example sim > sim.log
+#![allow(clippy::as_conversions, reason = "runs on the host, not on the ECU")]
 use ramn_d_core::{CanHealth, EcuD, EngineKey};
 
 fn hex(d: &[u8]) -> String {

@@ -29,3 +29,13 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 debug = true
+
+# SCRC coding-guideline drafts (Safety-Critical-Rust-Consortium/
+# safety-critical-rust-coding-guidelines @ e88b43a) that a linter can
+# decide. Attribute and procedural macros (13XWp3mb0g2P, 66FSqzD55VRZ) are
+# not listed: Embassy's API requires them.
+[lints.clippy]
+as_conversions = "deny" # ADHABsmK9FXz: no `as` on numeric types
+as_underscore = "deny" # HDnAZ7EZ4z6G: no `as _`
+fn_to_numeric_cast_any = "deny" # PM8Vpf7lZ51U / iv9yCMHRgpE0
+integer_division = "deny" # 7y0GAMmtMhch: use a NonZero divisor
