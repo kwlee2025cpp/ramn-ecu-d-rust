@@ -7,6 +7,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+use core::num::NonZeroU32;
+
 pub mod isotp;
 pub mod safety;
 pub mod uds;
@@ -193,7 +195,10 @@ pub struct CanHealth {
 /// Every bit is assigned on every call, so the result depends only on the
 /// arguments.
 pub fn lights(key: EngineKey, rx: &RxState, can: CanHealth, tick_ms: u32) -> u8 {
-    let blink_on = (tick_ms % 1000) >= 500;
+    // NonZero divisor: a divide by zero cannot be written here (SCRC
+    // 7y0GAMmtMhch).
+    const BLINK_PERIOD_MS: NonZeroU32 = NonZeroU32::new(1000).unwrap();
+    let blink_on = (tick_ms % BLINK_PERIOD_MS) >= 500;
     let sw = rx.command_lights & 0x00FF;
     let mut l = 0u8;
     let mut set = |m: u8, on: bool| if on { l |= m } else { l &= !m };
