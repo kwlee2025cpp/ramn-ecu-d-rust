@@ -271,7 +271,7 @@ impl Uds {
                 if req.len() != 6 {
                     return a.neg(0x31, NRC_IMLOIF);
                 }
-                let n = u16::from_be_bytes([at(req, 4), at(req, 5)]) as usize;
+                let n = usize::from(u16::from_be_bytes([at(req, 4), at(req, 5)]));
                 if n > 0xFFB {
                     return a.neg(0x31, NRC_ROOR);
                 }
@@ -280,7 +280,7 @@ impl Uds {
                 let total = (n + 4).min(a.buf.len());
                 put(a.buf, 0, &[0x71, sf, 0x02, 0x05]);
                 for (i, b) in a.buf.iter_mut().take(total).skip(4).enumerate() {
-                    *b = if i + 4 < n { i as u8 } else { 0x00 };
+                    *b = if i + 4 < n { crate::low_byte(i) } else { 0x00 };
                 }
                 a.len = total;
             }

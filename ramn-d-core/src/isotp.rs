@@ -87,7 +87,7 @@ fn round_fd_dl(n: usize) -> usize {
 /// STmin byte to milliseconds (ramn_isotp.c:371-379).
 fn stmin_ms(b: u8) -> u32 {
     match b {
-        0x00..=0x7F => b as u32,
+        0x00..=0x7F => u32::from(b),
         0xF1..=0xF9 => 1,
         _ => 127,
     }
@@ -166,12 +166,12 @@ impl IsoTp {
         }
         let dl = d.len();
         if dl <= 8 {
-            let n = (pci & 0x0F) as usize;
+            let n = usize::from(pci & 0x0F);
             if n >= 1 && n < dl {
                 return d.get(1..1 + n);
             }
         } else if pci & 0x0F == 0 {
-            let n = *d.get(1)? as usize;
+            let n = usize::from(*d.get(1)?);
             if n >= 1 && n <= dl - 2 {
                 return d.get(2..2 + n);
             }
@@ -198,13 +198,15 @@ impl IsoTp {
         if dl < 8 {
             return RxEvent::None;
         }
-        let b1 = d.get(1).copied().unwrap_or(0) as usize;
-        let mut total = (((pci & 0x0F) as usize) << 8) | b1;
+        let b1 = usize::from(d.get(1).copied().unwrap_or(0));
+        let mut total = (usize::from(pci & 0x0F) << 8) | b1;
         let mut start = 2;
         if total == 0 {
             // escape: 32-bit length in bytes 2..6
             let Some(l) = d.get(2..6) else { return RxEvent::None };
-            total = u32::from_be_bytes([crate::at(l, 0), crate::at(l, 1), crate::at(l, 2), crate::at(l, 3)]) as usize;
+            let len32 = u32::from_be_bytes([crate::at(l, 0), crate::at(l, 1), crate::at(l, 2), crate::at(l, 3)]);
+            // Lossless on 32- and 64-bit targets; MAX is rejected below anyway.
+            total = usize::try_from(len32).unwrap_or(usize::MAX);
             start = 6;
         }
         if total <= 7 {
@@ -296,7 +298,7 @@ impl IsoTp {
         let mut f = OutFrame::new(fd);
         let dl_max = if fd { 64 } else { 8 };
         if n <= 7 {
-            f.data[0] = n as u8;
+            f.data[0] = crate::low_byte(n); // n <= 7
             put(&mut f.data, 1, self.tx.get(..n).unwrap_or(&[]));
             f.len = n + 1; // classic SF PCI even on FD, no padding
             self.tx_state = Tx::Idle;
@@ -304,20 +306,21 @@ impl IsoTp {
         }
         if fd && n <= 62 {
             f.data[0] = 0;
-            f.data[1] = n as u8;
+            f.data[1] = crate::low_byte(n); // n <= 62
             put(&mut f.data, 2, self.tx.get(..n).unwrap_or(&[]));
             f.len = round_fd_dl(n + 2); // padded with 0x00
             self.tx_state = Tx::Idle;
             return f;
         }
         let hdr = if n <= 4095 {
-            f.data[0] = 0x10 | ((n >> 8) as u8 & 0x0F);
-            f.data[1] = n as u8;
+            f.data[0] = 0x10 | (crate::low_byte(n >> 8) & 0x0F);
+            f.data[1] = crate::low_byte(n);
             2
         } else {
             f.data[0] = 0x10;
             f.data[1] = 0;
-            put(&mut f.data, 2, &(n as u32).to_be_bytes());
+            // n <= MAX_MSG, so the fallback is unreachable.
+            put(&mut f.data, 2, &u32::try_from(n).unwrap_or(u32::MAX).to_be_bytes());
             6
         };
         let take = dl_max - hdr;
@@ -344,7 +347,7 @@ impl IsoTp {
                 None
             }
             Tx::Sending { next_at, bs_left, unlimited } => {
-                if (now.wrapping_sub(next_at) as i32) < 0 {
+                if now.wrapping_sub(next_at).cast_signed() < 0 {
                     return None;
                 }
                 let dl_max = if self.tx_fd { 64 } else { 8 };

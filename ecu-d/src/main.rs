@@ -236,7 +236,10 @@ enum Out {
 
 fn now_ms() -> u32 {
     let t0 = T0.lock(|c| c.get()).unwrap_or(Instant::from_ticks(0));
-    t0.elapsed().as_millis() as u32
+    // Intended wrap: a u32 ms counter (about 49.7 days), compared with
+    // wrapping_sub everywhere.
+    let [b0, b1, b2, b3, ..] = t0.elapsed().as_millis().to_le_bytes();
+    u32::from_le_bytes([b0, b1, b2, b3])
 }
 
 mod embedded_can_id {
@@ -263,7 +266,7 @@ async fn rx_task(mut rx: CanRx<'static>) {
                 continue;
             }
             if let Some(id) = id_std(f.header()) {
-                let data = f.data().get(..f.header().len() as usize).unwrap_or(f.data());
+                let data = f.data().get(..usize::from(f.header().len())).unwrap_or(f.data());
                 if id == diag_id::PHYS_RX || id == diag_id::FUNC_RX {
                     let mut buf = [0u8; 64];
                     let len = put(&mut buf, 0, data);
@@ -283,7 +286,7 @@ fn to_out(f: &OutFrame) -> Option<Out> {
     let id = embedded_can::StandardId::new(diag_id::PHYS_TX)?;
     if f.fd {
         // FD answers mirror an FD request; BRS always off (as C).
-        let h = Header::new_fd(id.into(), f.len as u8, false, false);
+        let h = Header::new_fd(id.into(), ramn_d_core::low_byte(f.len), false, false); // len <= 64
         FdFrame::new(h, f.bytes()).ok().map(Out::Fd)
     } else {
         Frame::new_standard(diag_id::PHYS_TX, f.bytes()).ok().map(Out::Classic)
@@ -315,7 +318,7 @@ async fn tx_task(mut tx: CanTx<'static>) {
             fi::inc(&fi::AGE_DROPS);
             continue;
         };
-        let wait = Duration::from_millis(budget as u64);
+        let wait = Duration::from_millis(u64::from(budget));
         let sent = match out {
             Out::Classic(f) => with_timeout(wait, tx.write(&f)).await.is_ok(),
             Out::Fd(f) => with_timeout(wait, tx.write_fd(&f)).await.is_ok(),
@@ -432,7 +435,7 @@ async fn answer(tp: &mut IsoTp, a: &[u8], fd: bool, now: u32, after: After) {
         }
     }
     if after == After::ResetLater {
-        Timer::after_millis(RESET_DELAY_MS as u64).await;
+        Timer::after_millis(u64::from(RESET_DELAY_MS)).await;
         cortex_m::peripheral::SCB::sys_reset();
     }
     #[cfg(feature = "fault-inject")]
@@ -523,7 +526,7 @@ async fn main(spawner: Spawner) {
     });
     config.rcc.mux.adcsel = mux::Adcsel::PLLSAI1_R;
     // Why did we reset? Read before anything else, then clear the flags.
-    let reset_csr = (embassy_stm32::pac::RCC.csr().read().0 >> 24) as u8;
+    let [.., reset_csr] = embassy_stm32::pac::RCC.csr().read().0.to_le_bytes();
     embassy_stm32::pac::RCC.csr().modify(|w| w.set_rmvf(true));
     // Watchdog before clock setup, so a hang anywhere in init (HSE/PLL, or
     // the ADC calibration spin above) ends in a reset instead of a
@@ -579,7 +582,7 @@ async fn main(spawner: Spawner) {
     wdg::pet();
     let mut key_pin = p.PA4;
 
-    let mut ticker = Ticker::every(Duration::from_millis(LOOP_MS as u64));
+    let mut ticker = Ticker::every(Duration::from_millis(u64::from(LOOP_MS)));
     let mut err_latched = false;
     loop {
         #[cfg(feature = "fault-inject")]

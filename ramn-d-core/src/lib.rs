@@ -41,6 +41,12 @@ pub const LOOP_MS: u32 = 10;
 
 /// Byte `i` of `d`, or 0 past the end. Never panics.
 #[inline]
+/// Low 8 bits of `n`: an explicit, intended truncation.
+pub fn low_byte(n: usize) -> u8 {
+    let [b, ..] = n.to_le_bytes();
+    b
+}
+
 pub fn at(d: &[u8], i: usize) -> u8 {
     d.get(i).copied().unwrap_or(0)
 }
@@ -64,7 +70,7 @@ pub fn put(dst: &mut [u8], off: usize, src: &[u8]) -> usize {
 pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = !0u32;
     for &b in data {
-        crc ^= b as u32;
+        crc ^= u32::from(b);
         for _ in 0..8 {
             crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
         }
@@ -91,6 +97,16 @@ pub enum EngineKey {
     Left = 1,
     Middle = 2,
     Right = 3,
+}
+
+impl From<EngineKey> for u8 {
+    fn from(k: EngineKey) -> u8 {
+        match k {
+            EngineKey::Left => 1,
+            EngineKey::Middle => 2,
+            EngineKey::Right => 3,
+        }
+    }
 }
 
 impl EngineKey {
@@ -133,17 +149,17 @@ impl RxState {
         let le = |d: &[u8]| -> u16 {
             // Lights/turn: byte0 | byte1<<8 if DLC >= 2
             // (Core/Src/ramn_can_database.c:168-172, 209-213).
-            let mut v = at(d, 0) as u16;
+            let mut v = u16::from(at(d, 0));
             if d.len() >= 2 {
-                v |= (at(d, 1) as u16) << 8;
+                v |= u16::from(at(d, 1)) << 8;
             }
             v
         };
         let be = |d: &[u8]| -> u16 {
             // PACK/UNPACK_SIGNAL byte swap: big-endian; DLC 1 gives
             // byte0<<8 (ramn_can_database.c:44-49).
-            let hi = at(d, 0) as u16;
-            let lo = if d.len() >= 2 { at(d, 1) as u16 } else { 0 };
+            let hi = u16::from(at(d, 0));
+            let lo = if d.len() >= 2 { u16::from(at(d, 1)) } else { 0 };
             (hi << 8) | lo
         };
         let target = match id {
@@ -298,7 +314,7 @@ impl EcuD {
             return out;
         }
         if let Some(c) = self.enginekey.due(tick_ms) {
-            out.frames[0] = Some((id::CONTROL_ENGINEKEY, encode_periodic([key as u8, 0], c)));
+            out.frames[0] = Some((id::CONTROL_ENGINEKEY, encode_periodic([u8::from(key), 0], c)));
         }
         if let Some(c) = self.lights.due(tick_ms) {
             out.frames[1] = Some((id::CONTROL_LIGHTS, encode_periodic([l, 0], c)));
