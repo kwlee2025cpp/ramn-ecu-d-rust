@@ -25,8 +25,12 @@ Under the same fault (CAN transmit pin held recessive for 3 s, 3 runs each):
 
 The difference is one inherited setting. RAMN's C firmware leaves automatic
 bus-off recovery off by default. The Embassy STM32 FDCAN driver (0.6.0) turns
-it on by default. Neither is a bug, and which one is right depends on the
-system.
+it on by default. Both are switches: in C it is the `AUTO_RECOVER_BUSOFF`
+flag in `ramn_config.h` (from reading the code, UDS routine 0x0222 can also
+change it at run time; not tested here), and in this port it is the
+`no-auto-recover` feature, which calls Embassy's
+`set_automatic_bus_off_recovery(false)`. Neither is a bug, and which one is
+right depends on the system.
 
 ## What is ported
 
