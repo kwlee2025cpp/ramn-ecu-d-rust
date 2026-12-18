@@ -18,11 +18,14 @@ use core::num::{NonZeroU8, NonZeroU16};
 
 use embassy_executor::Spawner;
 use embassy_stm32::adc::{Adc, SampleTime};
-use embassy_stm32::can::config::{DataBitTiming, FrameTransmissionConfig, NominalBitTiming};
+use embassy_stm32::can::config::{
+    ClockDivider, DataBitTiming, FrameTransmissionConfig, GlobalFilter, NominalBitTiming,
+    NonMatchingFilter, TimestampPrescaler, TimestampSource, TxBufferMode,
+};
 use embassy_stm32::can::enums::BusErrorMode;
 use embassy_stm32::can::frame::{FdFrame, Header};
 use embassy_stm32::can::{self, CanConfigurator, CanRx, CanTx, Frame, Properties};
-use embassy_stm32::gpio::{Level, Output, Speed};
+use embassy_stm32::gpio::{Level, Output, Pull, Speed};
 use embassy_stm32::spi::{self, BitOrder, Spi};
 use embassy_stm32::rcc::{self, mux};
 use embassy_stm32::time::Hertz;
@@ -497,6 +500,10 @@ fn health(p: &Properties, latched: &mut bool) -> CanHealth {
     CanHealth { error_seen: *latched, bus_off: held || bus_off }
 }
 
+/// Rejoin the bus by itself after bus-off? Embassy's default is yes; RAMN's
+/// C default is no. Named here so the choice is visible in the source.
+const AUTO_RECOVER_BUS_OFF: bool = !cfg!(feature = "no-auto-recover");
+
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     // RAMNV1.ioc: HSE 10 MHz -> PLL M1 N16 -> 80 MHz SYSCLK (R/2), 40 MHz FDCAN (Q/4).
@@ -525,6 +532,10 @@ async fn main(spawner: Spawner) {
         divr: Some(rcc::PllRDiv::DIV8),
     });
     config.rcc.mux.adcsel = mux::Adcsel::PLLSAI1_R;
+    // Non-clock fields, named (embassy-stm32 0.6.0 defaults). The other
+    // rcc fields (LSI/LSE, bus prescalers, other muxes) stay inherited.
+    config.enable_debug_during_sleep = true;
+    config.enable_independent_io_supply = true;
     // Why did we reset? Read before anything else, then clear the flags.
     let [.., reset_csr] = embassy_stm32::pac::RCC.csr().read().0.to_le_bytes();
     embassy_stm32::pac::RCC.csr().modify(|w| w.set_rmvf(true));
@@ -556,10 +567,30 @@ async fn main(spawner: Spawner) {
             seg2: nz8(4),
             sync_jump_width: nz8(16),
         })
-        .set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS);
-    // Optional: no automatic bus-off recovery (C's policy).
-    #[cfg(feature = "no-auto-recover")]
-    let c = c.set_automatic_bus_off_recovery(false);
+        .set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS)
+        // Every remaining field is named here, so no failure behaviour comes
+        // from a library default unseen. Values = what embassy-stm32 0.6.0
+        // gives us without them (behaviour unchanged); C = MX_FDCAN1_Init /
+        // FDCAN_Config at RAMN 6c1e19c, where it differs.
+        .set_automatic_retransmit(true) // C: AutoRetransmission ENABLE
+        .set_transmit_pause(false) // C: TransmitPause DISABLE
+        .set_non_iso_mode(false)
+        .set_edge_filtering(false)
+        .set_protocol_exception_handling(true) // C: ProtocolException DISABLE
+        .set_clock_divider(ClockDivider::_1) // C: FDCAN_CLOCK_DIV1
+        // Not FdCanConfig::default() (None): CanConfigurator::new sets this.
+        .set_timestamp_source(TimestampSource::Prescaler(TimestampPrescaler::_1))
+        // C: non-matching std/ext frames REJECT behind accept-all filters.
+        .set_global_filter(GlobalFilter {
+            handle_standard_frames: NonMatchingFilter::IntoRxFifo0,
+            handle_extended_frames: NonMatchingFilter::IntoRxFifo0,
+            reject_remote_standard_frames: false,
+            reject_remote_extended_frames: false,
+        })
+        .set_tx_buffer_mode(TxBufferMode::Priority) // C: FDCAN_TX_FIFO_OPERATION
+        // The failure policy: on unless feature `no-auto-recover`. C:
+        // AUTO_RECOVER_BUSOFF, commented out in ramn_config.h (off).
+        .set_automatic_bus_off_recovery(AUTO_RECOVER_BUS_OFF);
     cfg.set_config(c);
     let (tx, rx, props) = cfg.into_normal_mode().split();
     T0.lock(|c| c.set(Some(Instant::now())));
@@ -574,6 +605,11 @@ async fn main(spawner: Spawner) {
     spi_cfg.mode = spi::MODE_0;
     spi_cfg.bit_order = BitOrder::MsbFirst;
     spi_cfg.frequency = Hertz(20_000_000);
+    // Rest named too (embassy-stm32 0.6.0 defaults; TX-only, so MISO and
+    // NSS are unused).
+    spi_cfg.miso_pull = Pull::None;
+    spi_cfg.gpio_speed = Speed::VeryHigh;
+    spi_cfg.nss_output_disable = false;
     let mut led_spi = Spi::new_blocking_txonly(p.SPI2, p.PB13, p.PB15, spi_cfg);
     let mut led_cs = Output::new(p.PB2, Level::High, Speed::Low);
 
