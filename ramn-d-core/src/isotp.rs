@@ -467,6 +467,37 @@ mod tests {
     }
 
     #[test]
+    fn longest_messages_wrap_sn_and_clock() {
+        // TX of MAX_MSG classic: 603 CFs, so tx_sn passes 255; the clock
+        // wraps during the transfer.
+        let mut t = IsoTp::new();
+        let msg = [0x5Au8; MAX_MSG];
+        let mut now = u32::MAX - 100;
+        let _ = t.start_tx(&msg, false, now);
+        let _ = t.on_frame(&[0x30, 0, 0], false, now);
+        let mut cfs = 0;
+        while t.tx_busy() {
+            now = now.wrapping_add(1);
+            if t.poll(now).is_some() {
+                cfs += 1;
+            }
+        }
+        assert_eq!(cfs, (MAX_MSG - 2).div_ceil(7)); // FF carries 2 bytes
+        // RX of 4095 bytes: 585 CFs, rx_sn passes 255.
+        let mut r = IsoTp::new();
+        let mut now = u32::MAX - 100;
+        assert!(matches!(r.on_frame(&[0x1F, 0xFF, 0, 0, 0, 0, 0, 0], false, now), RxEvent::SendFc(_)));
+        let mut sn = 1u8;
+        let mut got = RxEvent::None;
+        for _ in 0..(4095usize - 6).div_ceil(7) {
+            now = now.wrapping_add(1);
+            got = r.on_frame(&[0x20 | (sn & 0x0F), 1, 2, 3, 4, 5, 6, 7], false, now);
+            sn = sn.wrapping_add(1);
+        }
+        assert_eq!(got, RxEvent::Request(4095));
+    }
+
+    #[test]
     fn fuzz_never_panics() {
         // 1M pseudo-random frames, all lengths 0..=64, both formats, while
         // also driving TX; any panic would be a halt on the real ECU.

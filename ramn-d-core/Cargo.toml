@@ -21,3 +21,8 @@ as_conversions = "deny" # ADHABsmK9FXz: no `as` on numeric types
 as_underscore = "deny" # HDnAZ7EZ4z6G: no `as _`
 fn_to_numeric_cast_any = "deny" # PM8Vpf7lZ51U / iv9yCMHRgpE0
 integer_division = "deny" # 7y0GAMmtMhch: use a NonZero divisor
+
+# Same as ecu-d's release profile (which governs the firmware build): host
+# release runs of this crate also panic on unintended overflow.
+[profile.release]
+overflow-checks = true

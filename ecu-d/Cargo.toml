@@ -30,6 +30,17 @@ lto = true
 codegen-units = 1
 debug = true
 
+# SCRC draft dCquvqE1csI3 (no unintended overflow): our own code panics on
+# overflow in release too, and the panic handler resets the MCU, instead
+# of wrapping silently. Intended wraps use wrapping_* (host tests drive each
+# counter past its wrap). Dependencies (Embassy, cortex-m) keep their
+# release default.
+[profile.release.package.ecu-d]
+overflow-checks = true
+
+[profile.release.package.ramn-d-core]
+overflow-checks = true
+
 # SCRC coding-guideline drafts (Safety-Critical-Rust-Consortium/
 # safety-critical-rust-coding-guidelines @ e88b43a) that a linter can
 # decide. Attribute and procedural macros (13XWp3mb0g2P, 66FSqzD55VRZ) are

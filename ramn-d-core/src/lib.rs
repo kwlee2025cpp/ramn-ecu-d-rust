@@ -347,6 +347,26 @@ pub mod diag_id {
 mod tests {
     use super::*;
 
+    // Debug test builds have overflow checks on, as the release image now
+    // does: a plain `+` that wraps would panic here.
+    #[test]
+    fn counters_and_clock_wrap_without_overflow() {
+        let mut p = Periodic::new(10);
+        let mut last = None;
+        for k in 0..=0x1_0001u32 {
+            last = p.due(k.wrapping_mul(10).wrapping_add(u32::MAX - 100_000));
+        }
+        assert_eq!(last, Some(1)); // u16 counter went 0xFFFF -> 0 -> 1
+        let mut e = EcuD::new();
+        let ok = CanHealth { error_seen: false, bus_off: false };
+        let mut t = u32::MAX - 5_000;
+        for _ in 0..1_000 {
+            let _ = e.step(t, EngineKey::Middle, ok);
+            t = t.wrapping_add(LOOP_MS);
+        }
+        assert!(t < 10_000); // the ms clock wrapped mid-run
+    }
+
     #[test]
     fn crc_matches_zlib_vectors() {
         // Worked examples (computed with zlib).
